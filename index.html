@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>Office Home music</title><meta name="referrer" content="strict-origin-when-cross-origin"><meta name="robots" content="noindex">
 <!-- Plays a YouTube playlist and shows the song. The TV app shows this page over the background and talks to it with postMessage:
-     {list}, {video}, {do:'toggle'|'next'|'back'|'stop'}, {volume}, {accent}, {look:{st,ar,co,le,sh,tm,be,size}}, {demo:true}. It answers {state,title,artist}. Nothing personal is stored here. -->
+     {list}, {video}, {do:'toggle'|'next'|'back'|'stop'}, {seek}, {volume}, {accent}, {look:{st,ar,co,le,sh,tm,be,size}}, {demo:true}. It answers {state,title,artist}. Nothing personal is stored here. -->
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/instrument-sans@5/index.css"><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/cinzel@5/index.css">
 <style>
 /* Every size is in rem, and the TV app sets how big one rem is (10px = small). data-st style, ar arrangement, co background, le lettering, sh words shown, tm time, be moving bars */
@@ -67,23 +67,24 @@
 <script>
 const $ = id => document.getElementById(id), q = new URLSearchParams(location.hash.slice(1)), mute = q.has('mute');
 $('beat').innerHTML = [.52,.38,.61,.44,.7,.49,.35,.57,.41,.66,.47,.33,.6,.54,.39,.71,.45,.36,.63,.5,.42,.68].map(d => `<i style="--d:${d}s"></i>`).join('');
-let p, ready = false, waiting = null, state = -1, bad = 0, held = false;
+let p, ready = false, waiting = null, state = -1, bad = 0, held = false, jumps = 0;
 const clock = s => `${Math.floor(s/60)}:${String(Math.floor(s%60)).padStart(2,'0')}`, tell = m => parent !== window && parent.postMessage({music:m}, '*');
 // A stand-in song, for choosing a look while nothing is playing
 function demo(){ if (state === 1) return; $('card').classList.add('demo','in','on'); $('title').textContent = 'Your song name goes here'; $('artist').textContent = 'The artist'; $('time').textContent = $('card').dataset.tm === 'left' ? '2:18 left' : '1:24 / 3:42'; $('line').firstChild.style.width = '38%' }
 function dress(l){ for (const k of ['st','ar','co','le','sh','tm','be']) if (/^[a-z]{2,9}$/.test(l[k] || '')) $('card').dataset[k] = l[k]; if (l.size >= 8 && l.size <= 24) document.documentElement.style.fontSize = l.size + 'px'; if ($('card').matches('.demo')) demo(); else look() }
+let last = 0;
 function look(){
   if (!ready || $('card').matches('.demo')) return; const d = p.getVideoData?.() || {}, t = p.getCurrentTime?.() || 0, n = p.getDuration?.() || 0; // "Artist - Topic" is how YouTube names official songs
-  const artist = (d.author || '').replace(/ - Topic$/, ''), title = d.title || ''; if ($('title').textContent !== title) { $('title').textContent = title; $('artist').textContent = artist; tell({state, title, artist}) }
-  $('time').textContent = !n ? '' : $('card').dataset.tm === 'left' ? `${clock(Math.max(0, n-t))} left` : `${clock(t)} / ${clock(n)}`; $('line').firstChild.style.width = n ? t/n*100 + '%' : 0;
+  const artist = (d.author || '').replace(/ - Topic$/, ''), title = d.title || ''; if ($('title').textContent !== title) { $('title').textContent = title; $('artist').textContent = artist; }
+  $('time').textContent = !n ? '' : $('card').dataset.tm === 'left' ? `${clock(Math.max(0, n-t))} left` : `${clock(t)} / ${clock(n)}`; $('line').firstChild.style.width = n ? t/n*100 + '%' : 0; const jump = Math.abs(t - last - 1) > 3 ? ++jumps : jumps; last = t; tell({state, title, artist, id:d.video_id, t, n, jump});
 }
 function start(m){
-  $('card').classList.contains('demo') && $('card').classList.remove('demo','in','on'); if (!ready) return waiting = m; if (mute) p.mute();
-  if (m.list) { p.loadPlaylist({list:m.list, listType:'playlist'}); setTimeout(() => { p.setShuffle(!!m.shuffle); p.setLoop(true) }, 1500) } else p.loadVideoById(m.video);
+  $('card').classList.contains('demo') && $('card').classList.remove('demo','in','on'); if (!ready) return waiting = m; state = 3; if (mute) p.mute();
+  if (m.list) { p.loadPlaylist({list:m.list, listType:'playlist'}); setTimeout(() => { p.setShuffle(!!m.shuffle); p.setLoop(true) }, 1500) } else { if (m.volume >= 0) p.setVolume(m.volume); p.loadVideoById(m.video, m.at || 0) }
 }
 window.onYouTubeIframeAPIReady = () => { p = new YT.Player('yt', {width:356, height:220, playerVars:{playsinline:1, controls:0, rel:0, origin:location.origin}, events:{
   onReady(){ ready = true; if (waiting) start(waiting) },
-  onStateChange(e){ state = e.data; if (state === 1) { bad = 0; $('card').classList.add('in') } $('card').classList.toggle('on', state === 1); look(); tell({state, title:$('title').textContent, artist:$('artist').textContent}) },
+  onStateChange(e){ state = e.data; if (state === 1) { bad = 0; $('card').classList.add('in') } $('card').classList.toggle('on', state === 1); look() },
   onError(e){ tell({error:e.data}); if (++bad < 5) p.nextVideo?.() } // this song can't be played outside YouTube: go to the next one
 }}) };
 setInterval(look, 1000);
@@ -92,7 +93,7 @@ addEventListener('message', e => { const m = e.data; if (!m || typeof m !== 'obj
   if (m.look) dress(m.look); if (m.demo) demo();
   if (/^#[0-9a-f]{6}$/i.test(m.accent || '')) $('card').style.setProperty('--acc', m.accent);
   if (!ready) return; if (m.volume >= 0) p.setVolume(m.volume);
-  if (m.do === 'toggle') state === 1 ? p.pauseVideo() : p.playVideo(); if (m.do === 'next') p.nextVideo(); if (m.do === 'back') p.previousVideo(); if (typeof m.shuffleNow === 'boolean') p.setShuffle(m.shuffleNow); if (m.do === 'hold' && (state === 1 || state === 3)) { held = true; p.pauseVideo() } if (m.do === 'resume' && held) { held = false; p.playVideo() } if (m.do === 'stop') { p.stopVideo(); $('card').classList.remove('in','on') } });
+  if (m.seek >= 0) p.seekTo(m.seek, true); if (m.do === 'toggle') state === 1 ? p.pauseVideo() : p.playVideo(); if (m.do === 'next') p.nextVideo(); if (m.do === 'back') p.previousVideo(); if (typeof m.shuffleNow === 'boolean') p.setShuffle(m.shuffleNow); if (m.do === 'hold' && (state === 1 || state === 3)) { held = true; p.pauseVideo() } if (m.do === 'resume' && held) { held = false; p.playVideo() } if (m.do === 'stop') { p.stopVideo(); $('card').classList.remove('in','on') } });
 tell({hello:1}); // ready to be told what to play
 if (q.get('video') || q.get('list')) start({video:q.get('video'), list:q.get('list')});
 </script><script src="https://www.youtube.com/iframe_api"></script></body></html>
