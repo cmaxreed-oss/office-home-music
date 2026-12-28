@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Office Home music</title><meta name="referrer" content="strict-origin-when-cross-origin"><meta name="robots" content="noindex">
+<!-- Plays a YouTube playlist and shows the song. The TV app shows this page over the background and talks to it with postMessage:
+     {list}, {video}, {do:'toggle'|'next'|'back'|'stop'}, {volume}, {accent}. It answers {state,title,artist}. Nothing personal is stored here. -->
+<style>
+*{box-sizing:border-box;margin:0}html,body{background:transparent;overflow:hidden;color:#fff;font-family:"Instrument Sans","Segoe UI",system-ui,sans-serif}
+#card{--acc:#e2b974;position:absolute;inset:0;width:860px;height:240px;opacity:0;transform:translateX(60px);transition:opacity .5s,transform .7s cubic-bezier(.2,.8,.2,1)}#card.in{opacity:1;transform:none}
+#text{position:absolute;left:300px;right:0;top:20px;bottom:20px;border-radius:0 34px 34px 0;padding:18px 36px 0 206px;background:linear-gradient(90deg,rgba(12,12,16,.55),rgba(12,12,16,.86) 34%);box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.14)}
+#title{font-size:26px;font-weight:650;line-height:1.15;letter-spacing:-.02em;max-height:61px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+#artist{font-size:20px;color:#cfd2d8;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#beat{position:absolute;left:206px;bottom:42px;display:flex;gap:5px;align-items:end;height:26px}#beat i{width:6px;height:100%;border-radius:3px;background:var(--acc);transform-origin:bottom;transform:scaleY(.15)}
+.on #beat i{animation:beat var(--d) ease-in-out infinite alternate}@keyframes beat{from{transform:scaleY(.15)}to{transform:scaleY(1)}}
+#time{position:absolute;right:36px;bottom:44px;font-size:20px;font-variant-numeric:tabular-nums;color:#cfd2d8}#line{position:absolute;left:206px;right:36px;bottom:24px;height:5px;border-radius:3px;background:rgba(255,255,255,.2)}#line b{display:block;height:100%;width:0;border-radius:3px;background:var(--acc)}
+/* The record slides out of its sleeve and turns while the music plays */
+#disc{position:absolute;left:256px;top:10px;width:220px;height:220px;border-radius:50%;transform:translateX(-120px);transition:transform 1s cubic-bezier(.3,.8,.3,1)}#card.in #disc{transform:none}
+#disc>div{position:absolute;inset:0;border-radius:50%;background:radial-gradient(circle,#0b0b0d 0 3.500%,transparent 4%),radial-gradient(circle,var(--acc) 0 17%,#0e0e11 17.500%,transparent 18%),repeating-radial-gradient(circle,#17171b 0 2px,#0c0c0f 2px 5px);animation:turn 4s linear infinite paused}
+#disc>div::after{content:"";position:absolute;left:50%;top:36%;width:5px;height:16px;margin-left:-2px;border-radius:2px;background:rgba(20,14,4,.7)}.on #disc>div{animation-play-state:running}@keyframes turn{to{transform:rotate(1turn)}}
+#disc::after{content:"";position:absolute;inset:0;border-radius:50%;background:conic-gradient(from 20deg,transparent 0 8%,rgba(255,255,255,.2) 13%,transparent 19% 55%,rgba(255,255,255,.16) 62%,transparent 69%);box-shadow:0 10px 26px rgba(0,0,0,.5)}
+/* The sleeve is the YouTube picture itself: YouTube's rules say it must stay in view, uncovered and at least 200 by 200 */
+#sleeve{position:absolute;left:0;top:10px;width:356px;height:220px;border-radius:14px;overflow:hidden;background:#111;box-shadow:0 2px 8px rgba(0,0,0,.5)}#sleeve iframe{display:block;width:100%;height:100%;border:0}
+/* Smaller card for screens with less room */
+@media (max-width:700px){#card{width:680px;height:220px}#sleeve{width:280px;height:200px}#disc{left:172px;width:200px;height:200px}#text{left:230px;padding:14px 26px 0 158px}#title{font-size:23px;max-height:54px}#artist{font-size:18px}#beat,#line{left:158px}#beat{bottom:38px;height:22px}#time{bottom:38px;right:26px;font-size:17px}#line{right:26px;bottom:20px}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head>
+<body><div id="card"><div id="text"><div id="title"></div><div id="artist"></div><div id="beat"></div><div id="time"></div><div id="line"><b></b></div></div><div id="disc"><div></div></div><div id="sleeve"><div id="yt"></div></div></div>
+<script>
+const $ = id => document.getElementById(id), q = new URLSearchParams(location.hash.slice(1)), mute = q.has('mute');
+$('beat').innerHTML = [.52,.38,.61,.44,.7,.49,.35].map(d => `<i style="--d:${d}s"></i>`).join('');
+let p, ready = false, waiting = null, state = -1, bad = 0, held = false;
+const clock = s => `${Math.floor(s/60)}:${String(Math.floor(s%60)).padStart(2,'0')}`, tell = m => parent !== window && parent.postMessage({music:m}, '*');
+function look(){
+  if (!ready) return; const d = p.getVideoData?.() || {}, t = p.getCurrentTime?.() || 0, n = p.getDuration?.() || 0; // "Artist - Topic" is how YouTube names official songs
+  const artist = (d.author || '').replace(/ - Topic$/, ''), title = d.title || ''; if ($('title').textContent !== title) { $('title').textContent = title; $('artist').textContent = artist; tell({state, title, artist}) }
+  $('time').textContent = n ? `${clock(t)} / ${clock(n)}` : ''; $('line').firstChild.style.width = n ? t/n*100 + '%' : 0;
+}
+function start(m){
+  if (!ready) return waiting = m; if (mute) p.mute();
+  if (m.list) { p.loadPlaylist({list:m.list, listType:'playlist'}); setTimeout(() => { p.setShuffle(!!m.shuffle); p.setLoop(true) }, 1500) } else p.loadVideoById(m.video);
+}
+window.onYouTubeIframeAPIReady = () => { p = new YT.Player('yt', {width:356, height:220, playerVars:{playsinline:1, controls:0, rel:0, origin:location.origin}, events:{
+  onReady(){ ready = true; if (waiting) start(waiting) },
+  onStateChange(e){ state = e.data; if (state === 1) { bad = 0; $('card').classList.add('in') } $('card').classList.toggle('on', state === 1); look(); tell({state, title:$('title').textContent, artist:$('artist').textContent}) },
+  onError(e){ tell({error:e.data}); if (++bad < 5) p.nextVideo?.() } // this song can't be played outside YouTube: go to the next one
+}}) };
+setInterval(look, 1000);
+addEventListener('message', e => { const m = e.data; if (!m || typeof m !== 'object') return;
+  if (/^[\w-]{10,60}$/.test(m.list || '') || /^[\w-]{11}$/.test(m.video || '')) start(m);
+  if (/^#[0-9a-f]{6}$/i.test(m.accent || '')) $('card').style.setProperty('--acc', m.accent);
+  if (!ready) return; if (m.volume >= 0) p.setVolume(m.volume);
+  if (m.do === 'toggle') state === 1 ? p.pauseVideo() : p.playVideo(); if (m.do === 'next') p.nextVideo(); if (m.do === 'back') p.previousVideo(); if (typeof m.shuffleNow === 'boolean') p.setShuffle(m.shuffleNow); if (m.do === 'hold' && (state === 1 || state === 3)) { held = true; p.pauseVideo() } if (m.do === 'resume' && held) { held = false; p.playVideo() } if (m.do === 'stop') { p.stopVideo(); $('card').classList.remove('in','on') } });
+if (q.get('video') || q.get('list')) start({video:q.get('video'), list:q.get('list')});
+</script><script src="https://www.youtube.com/iframe_api"></script></body></html>
