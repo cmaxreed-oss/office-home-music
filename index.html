@@ -1,40 +1,84 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>Office Home music</title><meta name="referrer" content="strict-origin-when-cross-origin"><meta name="robots" content="noindex">
 <!-- Plays a YouTube playlist and shows the song. The TV app shows this page over the background and talks to it with postMessage:
-     {list}, {video}, {do:'toggle'|'next'|'back'|'stop'}, {volume}, {accent}. It answers {state,title,artist}. Nothing personal is stored here. -->
+     {list}, {video}, {do:'toggle'|'next'|'back'|'stop'}, {volume}, {accent}, {look:{st,ar,co,le,sh,tm,be,size}}, {demo:true}. It answers {state,title,artist}. Nothing personal is stored here. -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/instrument-sans@5/index.css"><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/cinzel@5/index.css">
 <style>
-*{box-sizing:border-box;margin:0}html,body{background:transparent;overflow:hidden;color:#fff;font-family:"Instrument Sans","Segoe UI",system-ui,sans-serif}
-#card{--acc:#e2b974;position:absolute;inset:0;width:860px;height:240px;opacity:0;transform:translateX(60px);transition:opacity .5s,transform .7s cubic-bezier(.2,.8,.2,1)}#card.in{opacity:1;transform:none}
-#text{position:absolute;left:300px;right:0;top:20px;bottom:20px;border-radius:0 34px 34px 0;padding:18px 36px 0 206px;background:linear-gradient(90deg,rgba(12,12,16,.55),rgba(12,12,16,.86) 34%);box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.14)}
-#title{font-size:26px;font-weight:650;line-height:1.15;letter-spacing:-.02em;max-height:61px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
-#artist{font-size:20px;color:#cfd2d8;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#beat{position:absolute;left:206px;bottom:42px;display:flex;gap:5px;align-items:end;height:26px}#beat i{width:6px;height:100%;border-radius:3px;background:var(--acc);transform-origin:bottom;transform:scaleY(.15)}
+/* Every size is in rem, and the TV app sets how big one rem is (10px = small). data-st style, ar arrangement, co background, le lettering, sh words shown, tm time, be moving bars */
+*{box-sizing:border-box;margin:0}html{font-size:10px}html,body{background:transparent;overflow:hidden}
+#card{--acc:#e2b974;--ink:#fff;--sub:#d3d6db;--back:rgba(12,12,16,.84);--edge:rgba(255,255,255,.14);--bar:var(--acc);--font:"Instrument Sans Variable","Segoe UI",system-ui,sans-serif;
+  position:absolute;left:0;top:0;width:70rem;height:22rem;color:var(--ink);font-family:var(--font);opacity:0;transform:translateX(5rem);transition:opacity .5s,transform .7s cubic-bezier(.2,.8,.2,1)}#card.in{opacity:1;transform:none}
+[data-ar=stack]#card{width:44rem;height:39rem}
+[data-co=clear]{--back:transparent!important;--edge:transparent!important}[data-co=glass]{--back:linear-gradient(150deg,rgba(255,255,255,.34),rgba(255,255,255,.12) 60%,rgba(255,255,255,.2))!important;--edge:rgba(255,255,255,.5)!important}
+:is([data-co=clear],[data-co=glass]) #text{text-shadow:0 .1rem .3rem rgba(0,0,0,.75),0 0 1.4rem rgba(0,0,0,.6)}:is([data-co=clear],[data-co=glass])#card{--sub:#f1f1f1}
+[data-co=ivory]#card{--back:#f5eddd;--edge:rgba(90,66,30,.35);--ink:#221a10;--sub:#5a4d3b;--bar:color-mix(in srgb,var(--acc) 62%,#2a1c08)}[data-co=match]#card{--back:color-mix(in srgb,var(--acc) 30%,#0b0b0e);--edge:color-mix(in srgb,var(--acc) 50%,transparent)}
+/* words, time and line */
+#text{position:absolute;left:29.4rem;right:0;top:1rem;height:20rem;padding:1.4rem 2.4rem 1.6rem;border-radius:2.6rem;display:flex;flex-direction:column;justify-content:center;background:var(--back);box-shadow:inset 0 0 0 .15rem var(--edge)}
+[data-ar=stack] #text{left:0;top:22.4rem;height:16.6rem}
+#names{display:flex;flex-direction:column;gap:.4rem;min-width:0}#title{font-size:2.5rem;font-weight:650;line-height:1.16;letter-spacing:-.02em;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;padding-bottom:.1em}
+#artist{font-size:1.9rem;line-height:1.3;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}[data-sh=artist] #artist{order:-1}[data-sh=only] #artist{display:none}
+#foot{display:flex;align-items:end;gap:1.4rem;margin-top:1.3rem}#beat{display:flex;gap:.45rem;align-items:end;height:2.2rem}#beat i{width:.55rem;height:100%;border-radius:.3rem;background:var(--bar);transform-origin:bottom;transform:scaleY(.15)}#beat i:nth-child(n+8){display:none}[data-be=off] #beat{display:none}
 .on #beat i{animation:beat var(--d) ease-in-out infinite alternate}@keyframes beat{from{transform:scaleY(.15)}to{transform:scaleY(1)}}
-#time{position:absolute;right:36px;bottom:44px;font-size:20px;font-variant-numeric:tabular-nums;color:#cfd2d8}#line{position:absolute;left:206px;right:36px;bottom:24px;height:5px;border-radius:3px;background:rgba(255,255,255,.2)}#line b{display:block;height:100%;width:0;border-radius:3px;background:var(--acc)}
-/* The record slides out of its sleeve and turns while the music plays */
-#disc{position:absolute;left:256px;top:10px;width:220px;height:220px;border-radius:50%;transform:translateX(-120px);transition:transform 1s cubic-bezier(.3,.8,.3,1)}#card.in #disc{transform:none}
+#time{font-size:1.8rem;line-height:1;font-variant-numeric:tabular-nums;color:var(--sub);margin-left:auto}[data-be=off] #time{margin-left:0}#line{flex:none;height:.5rem;margin-top:1rem;border-radius:.3rem;background:color-mix(in srgb,var(--ink) 24%,transparent);overflow:hidden}#line b{display:block;height:100%;width:0;border-radius:.3rem;background:var(--bar)}
+:is([data-tm=line],[data-tm=off]) #time,:is([data-tm=num],[data-tm=left],[data-tm=off]) #line{display:none}
+[data-le=roman]#card{--font:"Cinzel Variable","Cinzel",serif}[data-le=type]#card{--font:"Courier New",monospace}[data-le=roman] #title,[data-le=type] #title{letter-spacing:-.01em;font-size:2.3rem}
+/* The picture is YouTube's own player: its rules say it must stay in view, uncovered and at least 200 by 200 */
+#sleeve{position:absolute;left:0;top:1rem;width:28rem;height:20rem;border-radius:1.4rem;overflow:hidden;background:#111;box-shadow:0 .2rem .8rem rgba(0,0,0,.5)}#sleeve iframe{display:block;width:100%;height:100%;border:0}
+[data-ar=stack] #sleeve{width:44rem}[data-st=words] #sleeve{width:20rem}[data-ar=stack][data-st=words] #sleeve,[data-ar=stack][data-st=record] #sleeve{width:33rem}
+.demo #sleeve{background:linear-gradient(145deg,var(--acc),#14141a)}.demo #sleeve::after{content:"\266B";position:absolute;inset:0;display:grid;place-items:center;font-size:9rem;color:rgba(255,255,255,.85)}
+#disc,#reels,#stub{display:none}
+/* Record: slides out of its sleeve and turns while the music plays */
+.demo #sleeve iframe{visibility:hidden}
+[data-st=record] #disc{display:block;position:absolute;left:17.4rem;top:1rem;width:20rem;height:20rem;border-radius:50%;transform:translateX(-10rem);transition:transform 1s cubic-bezier(.3,.8,.3,1)}[data-st=record].in #disc{transform:none}[data-ar=stack] #disc{left:23.4rem}
 #disc>div{position:absolute;inset:0;border-radius:50%;background:radial-gradient(circle,#0b0b0d 0 3.500%,transparent 4%),radial-gradient(circle,var(--acc) 0 17%,#0e0e11 17.500%,transparent 18%),repeating-radial-gradient(circle,#17171b 0 2px,#0c0c0f 2px 5px);animation:turn 4s linear infinite paused}
-#disc>div::after{content:"";position:absolute;left:50%;top:36%;width:5px;height:16px;margin-left:-2px;border-radius:2px;background:rgba(20,14,4,.7)}.on #disc>div{animation-play-state:running}@keyframes turn{to{transform:rotate(1turn)}}
-#disc::after{content:"";position:absolute;inset:0;border-radius:50%;background:conic-gradient(from 20deg,transparent 0 8%,rgba(255,255,255,.2) 13%,transparent 19% 55%,rgba(255,255,255,.16) 62%,transparent 69%);box-shadow:0 10px 26px rgba(0,0,0,.5)}
-/* The sleeve is the YouTube picture itself: YouTube's rules say it must stay in view, uncovered and at least 200 by 200 */
-#sleeve{position:absolute;left:0;top:10px;width:356px;height:220px;border-radius:14px;overflow:hidden;background:#111;box-shadow:0 2px 8px rgba(0,0,0,.5)}#sleeve iframe{display:block;width:100%;height:100%;border:0}
-/* Smaller card for screens with less room */
-@media (max-width:700px){#card{width:680px;height:220px}#sleeve{width:280px;height:200px}#disc{left:172px;width:200px;height:200px}#text{left:230px;padding:14px 26px 0 158px}#title{font-size:23px;max-height:54px}#artist{font-size:18px}#beat,#line{left:158px}#beat{bottom:38px;height:22px}#time{bottom:38px;right:26px;font-size:17px}#line{right:26px;bottom:20px}}
+#disc>div::after{content:"";position:absolute;left:50%;top:36%;width:.5rem;height:1.5rem;margin-left:-.2rem;border-radius:.2rem;background:rgba(20,14,4,.7)}.on #disc>div,.on #reels i{animation-play-state:running}@keyframes turn{to{transform:rotate(1turn)}}
+#disc::after{content:"";position:absolute;inset:0;border-radius:50%;background:conic-gradient(from 20deg,transparent 0 8%,rgba(255,255,255,.2) 13%,transparent 19% 55%,rgba(255,255,255,.16) 62%,transparent 69%);box-shadow:0 .8rem 2rem rgba(0,0,0,.5)}
+[data-st=record]:not([data-ar=stack]) #text{left:27rem;padding-left:12.4rem;border-radius:0 2.6rem 2.6rem 0}[data-st=record]:not([data-ar=stack]) #title{font-size:2.3rem}
+/* Just the words */
+[data-st=words] #text{left:21.6rem;padding:1rem 2rem}[data-st=words] #title{font-size:3.7rem;line-height:1.08}[data-st=words] #artist{font-size:2.2rem}[data-st=words] #time{font-size:2.1rem}[data-ar=stack][data-st=words] #text{left:0;padding:.6rem 1.2rem}[data-ar=stack][data-st=words] #title{font-size:2.9rem}
+[data-st=words][data-le=roman] #title{font-size:3.1rem}[data-st=words][data-le=type] #title{font-size:3rem}
+/* Cassette: a paper label on top, two reels that turn, time below */
+[data-st=cassette] #text{padding:1rem 1.4rem 1rem;border-radius:1.4rem;justify-content:space-between;box-shadow:inset 0 0 0 .15rem var(--edge),inset 0 0 0 .5rem rgba(0,0,0,.12)}
+[data-st=cassette] #names{background:linear-gradient(#f6efdf 0 72%,var(--acc) 72% 86%,#f6efdf 86%);border-radius:.6rem;padding:.5rem 1.2rem 2rem;gap:0;text-shadow:none}[data-st=cassette] #title{font-size:2rem;line-height:1.25;color:#1f1810;-webkit-line-clamp:1}[data-st=cassette] #artist{font-size:1.5rem;color:#5a4d3b;line-height:1.2}
+[data-st=cassette] #reels{display:flex;justify-content:space-between;align-items:center;align-self:center;width:20rem;height:5.4rem;padding:0 1.2rem;border-radius:2.7rem;background:linear-gradient(90deg,transparent 30%,#3a2618 30% 70%,transparent 70%),#0b0b0d;box-shadow:inset 0 0 0 .2rem rgba(255,255,255,.25)}
+#reels i{width:4.2rem;height:4.2rem;border-radius:50%;background:radial-gradient(circle,#0b0b0d 0 26%,transparent 27%),repeating-conic-gradient(#0b0b0d 0 22deg,#f1ece2 22deg 60deg);box-shadow:0 0 0 .3rem #f1ece2;animation:turn 5s linear infinite paused}
+[data-st=cassette] #foot{margin:0;align-items:center}[data-st=cassette] #beat{height:1.5rem}[data-st=cassette] #time{font-size:1.6rem}[data-st=cassette] #line{margin-top:0;height:.4rem}[data-ar=stack][data-st=cassette] #reels{height:4.2rem}[data-ar=stack][data-st=cassette] #reels i{width:3rem;height:3rem}
+/* Museum plate: engraved metal in the chosen color */
+[data-st=plaque]#card{--font:"Cinzel Variable","Cinzel",serif}[data-st=plaque] #text{border-radius:.8rem;text-align:center;box-shadow:inset 0 0 0 .15rem var(--edge),inset 0 0 0 .7rem transparent,inset 0 0 0 .85rem var(--edge)}[data-st=plaque] #title{font-size:2.2rem;letter-spacing:0}[data-st=plaque] #foot{justify-content:center}[data-st=plaque] #time{margin:0}
+[data-st=plaque][data-co=match]#card{--back:radial-gradient(circle at 1.9rem 1.9rem,#0006 .45rem,transparent .5rem),radial-gradient(circle at calc(100% - 1.9rem) 1.9rem,#0006 .45rem,transparent .5rem),linear-gradient(160deg,color-mix(in srgb,var(--acc) 55%,#fff),var(--acc) 48%,color-mix(in srgb,var(--acc) 72%,#fff));--edge:rgba(50,32,8,.45);--ink:#22180a;--sub:#3d2f18;--bar:#3a2912}[data-st=plaque][data-co=match] #text{text-shadow:0 .1rem 0 rgba(255,255,255,.4)}
+/* Neon sign */
+[data-st=neon]#card{--bar:var(--acc)}[data-st=neon] #text{border-radius:2.2rem;margin:.8rem .8rem .8rem 0;height:18.4rem;box-shadow:inset 0 0 0 .3rem #fff8,inset 0 0 0 .3rem var(--acc),0 0 .8rem var(--acc),inset 0 0 1.6rem color-mix(in srgb,var(--acc) 60%,transparent)}[data-ar=stack][data-st=neon] #text{margin-left:.8rem;height:15.6rem;margin-top:.2rem}
+[data-st=neon] #title{color:#fff;text-shadow:0 0 .3rem #fff,0 0 1rem var(--acc),0 0 2rem var(--acc)}[data-st=neon] #artist,[data-st=neon] #time{color:color-mix(in srgb,var(--acc) 55%,#fff);text-shadow:0 0 1rem var(--acc)}[data-st=neon][data-co=ivory] #title{color:#3a2a14;text-shadow:0 0 1rem var(--acc)}[data-st=neon][data-co=ivory] :is(#artist,#time){color:#5a4d3b}
+[data-st=neon][data-co=clear] #text{background:rgba(6,8,12,.5)}
+[data-st=neon].in #text{animation:flick 1.1s steps(1)}@keyframes flick{0%,18%,34%{opacity:.15}8%,26%,52%{opacity:1}60%{opacity:.5}66%{opacity:1}}
+/* Light bars: the music bars fill the card behind the words */
+[data-st=bars] #text{overflow:hidden}[data-st=bars] #beat{display:flex;position:absolute;inset:0;height:100%;gap:.5rem;padding:0 1rem;opacity:.42}[data-st=bars] #beat i,[data-st=bars] #beat i:nth-child(n+8){display:block;flex:1;width:auto;border-radius:.5rem .5rem 0 0;background:linear-gradient(var(--bar),color-mix(in srgb,var(--bar) 35%,transparent))}[data-st=bars] :is(#names,#time,#line){position:relative}[data-st=bars] #time{margin-left:0}
+[data-st=bars] #title{font-size:2.8rem}
+/* Concert ticket: bites out of the edge and a tear-off stub */
+[data-st=ticket]#card{--font:"Courier New",monospace}[data-st=ticket] #text{border-radius:.8rem;padding-right:8rem;box-shadow:none;-webkit-mask:radial-gradient(circle at 0 50%,transparent 1.5rem,#000 1.6rem) left/51% 100% no-repeat,radial-gradient(circle at 100% 50%,transparent 1.5rem,#000 1.6rem) right/51% 100% no-repeat;mask:radial-gradient(circle at 0 50%,transparent 1.5rem,#000 1.6rem) left/51% 100% no-repeat,radial-gradient(circle at 100% 50%,transparent 1.5rem,#000 1.6rem) right/51% 100% no-repeat}
+[data-st=ticket] #title{font-weight:700;letter-spacing:-.05em}[data-st=ticket] #artist{letter-spacing:-.04em}[data-st=ticket] #stub{display:block;position:absolute;right:0;top:0;bottom:0;width:6.6rem;border-left:.25rem dashed color-mix(in srgb,var(--ink) 45%,transparent)}
+#stub::after{content:"";position:absolute;left:1.5rem;width:2.4rem;top:1.8rem;bottom:1.8rem;background:repeating-linear-gradient(var(--ink) 0 .2rem,transparent .2rem .5rem,var(--ink) .5rem .9rem,transparent .9rem 1.1rem,var(--ink) 1.1rem 1.2rem,transparent 1.2rem 1.7rem);opacity:.85}
+[data-st=ticket]:not([data-ar=stack]) #title{font-size:2.2rem}
+/* Lettering picked by hand wins over the style's own */
+#card[data-le=modern]{--font:"Instrument Sans Variable","Segoe UI",system-ui,sans-serif}#card[data-le=roman]{--font:"Cinzel Variable","Cinzel",serif}#card[data-le=type]{--font:"Courier New",monospace}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style></head>
-<body><div id="card"><div id="text"><div id="title"></div><div id="artist"></div><div id="beat"></div><div id="time"></div><div id="line"><b></b></div></div><div id="disc"><div></div></div><div id="sleeve"><div id="yt"></div></div></div>
+<body><div id="card" data-st="record" data-ar="side" data-co="dark" data-le="auto" data-sh="song" data-tm="both" data-be="on"><div id="text"><div id="names"><div id="title"></div><div id="artist"></div></div><div id="reels"><i></i><i></i></div><div id="foot"><div id="beat"></div><div id="time"></div></div><div id="line"><b></b></div><div id="stub"></div></div><div id="disc"><div></div></div><div id="sleeve"><div id="yt"></div></div></div>
 <script>
 const $ = id => document.getElementById(id), q = new URLSearchParams(location.hash.slice(1)), mute = q.has('mute');
-$('beat').innerHTML = [.52,.38,.61,.44,.7,.49,.35].map(d => `<i style="--d:${d}s"></i>`).join('');
+$('beat').innerHTML = [.52,.38,.61,.44,.7,.49,.35,.57,.41,.66,.47,.33,.6,.54,.39,.71,.45,.36,.63,.5,.42,.68].map(d => `<i style="--d:${d}s"></i>`).join('');
 let p, ready = false, waiting = null, state = -1, bad = 0, held = false;
 const clock = s => `${Math.floor(s/60)}:${String(Math.floor(s%60)).padStart(2,'0')}`, tell = m => parent !== window && parent.postMessage({music:m}, '*');
+// A stand-in song, for choosing a look while nothing is playing
+function demo(){ if (state === 1) return; $('card').classList.add('demo','in','on'); $('title').textContent = 'Your song name goes here'; $('artist').textContent = 'The artist'; $('time').textContent = $('card').dataset.tm === 'left' ? '2:18 left' : '1:24 / 3:42'; $('line').firstChild.style.width = '38%' }
+function dress(l){ for (const k of ['st','ar','co','le','sh','tm','be']) if (/^[a-z]{2,9}$/.test(l[k] || '')) $('card').dataset[k] = l[k]; if (l.size >= 8 && l.size <= 24) document.documentElement.style.fontSize = l.size + 'px'; if ($('card').matches('.demo')) demo(); else look() }
 function look(){
-  if (!ready) return; const d = p.getVideoData?.() || {}, t = p.getCurrentTime?.() || 0, n = p.getDuration?.() || 0; // "Artist - Topic" is how YouTube names official songs
+  if (!ready || $('card').matches('.demo')) return; const d = p.getVideoData?.() || {}, t = p.getCurrentTime?.() || 0, n = p.getDuration?.() || 0; // "Artist - Topic" is how YouTube names official songs
   const artist = (d.author || '').replace(/ - Topic$/, ''), title = d.title || ''; if ($('title').textContent !== title) { $('title').textContent = title; $('artist').textContent = artist; tell({state, title, artist}) }
-  $('time').textContent = n ? `${clock(t)} / ${clock(n)}` : ''; $('line').firstChild.style.width = n ? t/n*100 + '%' : 0;
+  $('time').textContent = !n ? '' : $('card').dataset.tm === 'left' ? `${clock(Math.max(0, n-t))} left` : `${clock(t)} / ${clock(n)}`; $('line').firstChild.style.width = n ? t/n*100 + '%' : 0;
 }
 function start(m){
-  if (!ready) return waiting = m; if (mute) p.mute();
+  $('card').classList.contains('demo') && $('card').classList.remove('demo','in','on'); if (!ready) return waiting = m; if (mute) p.mute();
   if (m.list) { p.loadPlaylist({list:m.list, listType:'playlist'}); setTimeout(() => { p.setShuffle(!!m.shuffle); p.setLoop(true) }, 1500) } else p.loadVideoById(m.video);
 }
 window.onYouTubeIframeAPIReady = () => { p = new YT.Player('yt', {width:356, height:220, playerVars:{playsinline:1, controls:0, rel:0, origin:location.origin}, events:{
@@ -45,8 +89,10 @@ window.onYouTubeIframeAPIReady = () => { p = new YT.Player('yt', {width:356, hei
 setInterval(look, 1000);
 addEventListener('message', e => { const m = e.data; if (!m || typeof m !== 'object') return;
   if (/^[\w-]{10,60}$/.test(m.list || '') || /^[\w-]{11}$/.test(m.video || '')) start(m);
+  if (m.look) dress(m.look); if (m.demo) demo();
   if (/^#[0-9a-f]{6}$/i.test(m.accent || '')) $('card').style.setProperty('--acc', m.accent);
   if (!ready) return; if (m.volume >= 0) p.setVolume(m.volume);
   if (m.do === 'toggle') state === 1 ? p.pauseVideo() : p.playVideo(); if (m.do === 'next') p.nextVideo(); if (m.do === 'back') p.previousVideo(); if (typeof m.shuffleNow === 'boolean') p.setShuffle(m.shuffleNow); if (m.do === 'hold' && (state === 1 || state === 3)) { held = true; p.pauseVideo() } if (m.do === 'resume' && held) { held = false; p.playVideo() } if (m.do === 'stop') { p.stopVideo(); $('card').classList.remove('in','on') } });
+tell({hello:1}); // ready to be told what to play
 if (q.get('video') || q.get('list')) start({video:q.get('video'), list:q.get('list')});
 </script><script src="https://www.youtube.com/iframe_api"></script></body></html>
